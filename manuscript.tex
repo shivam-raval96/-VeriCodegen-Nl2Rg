@@ -11,14 +11,14 @@
 
 % this is comment
 
-\usepackage{neurips_2026_vericode}
+% \usepackage{neurips_2026_vericode}
 % \usepackage[final]{neurips_2026_vericode}
 
 % After being accepted, the authors should add "final" behind the track to compile a camera-ready version.
 % \usepackage[main, final]{neurips_2026_vericode}
 
 % "preprint" option is used for arXiv or other preprint submissions
- % \usepackage[preprint]{neurips_2026_vericode}
+ \usepackage[preprint]{neurips_2026_vericode}
 
 % to avoid loading the natbib package, add option nonatbib:
 %    \usepackage[nonatbib]{neurips_2026_vericode}
@@ -70,7 +70,7 @@
   Cambridge AI Safety Hub \\
   \texttt{denislim95@gmail.com} \\
   \And
-  Harsh Soni \\
+  Harsh Soni\footnotemark[1] \\
   UC Berkeley \\
   \texttt{harsh.soni@berkeley.edu} \\
   \AND
@@ -94,7 +94,7 @@
 
 
 \begin{abstract}
-  Autoformalization with LLMs can enable proofs, programs, and AI-generated claims to be verified at a scale no human reviewer could match. Yet verifying the faithfulness of these formalizations without a human judge remains a challenge. We introduce a  benchmark for measuring formalization faithfulness. By deterministically rendering magma equations from the Equational Theories Project into natural-language stories that capture the same logical meaning, we obtain formal-informal pairs that are correct by construction and generated at scale. Models are then asked to recover the equation underlying each story. Evaluating nine models with reasoning disabled, we find that they achieve 50\% accuracy on story translations. We further show that decomposing the formalization task into a two-stage pipeline, where a model first abstracts the story into a bare logical statement before formalizing it, increases accuracy by 16\%. Enabling inference-time reasoning increases accuracy to 100\% for stories generated from simple equations with few magma operations, but this accuracy degrades to approximately 75\% as complexity increases.
+  Autoformalization with LLMs can enable proofs, programs, and AI-generated claims to be verified at a scale no human reviewer could match. Yet verifying the faithfulness of these formalizations without a human judge remains a challenge. We introduce a method for measuring formalization faithfulness. By deterministically rendering magma equations from the Equational Theories Project into natural-language stories that capture the same logical meaning, we obtain formal-informal pairs that are correct by construction and generated at scale. Models are then asked to recover the equation underlying each story. Evaluating nine models with reasoning disabled, we find that they achieve 50\% accuracy on story translations. We further show that decomposing the formalization task into a two-stage pipeline, where a model first abstracts the story into a bare logical statement before formalizing it, increases accuracy by 16\%. Enabling inference-time reasoning increases accuracy to 100\% for stories generated from simple equations with few magma operations, but this accuracy degrades to approximately 75\% as complexity increases.
 \end{abstract}
 
 
@@ -137,7 +137,7 @@ inference-time reasoning can substantially reduce it.
 Our main contributions are:
 
 \begin{itemize}
-    \item We introduce a controlled benchmark in which semantic preservation
+    \item We introduce a method in which semantic preservation
     can be graded deterministically against a retained formal source, without
     relying on a human or language-model judge.
 
@@ -409,7 +409,7 @@ Under the two-stage protocol, we prompt the model to abstract the problem before
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.85\columnwidth, height=0.40\textheight, keepaspectratio]{f2_arms_by_model-newer.jpg}
+\includegraphics[width=0.85\columnwidth, height=0.33\textheight, keepaspectratio]{f2_arms_by_model-newer.jpg}
 \caption{Faithfulness by surface form, per model (nine models, 105
 stratified pairs after dropping the 55 of 160 that contain a zero-operation
 law, no reasoning). 
@@ -519,7 +519,7 @@ deterministic and unambiguous grading remains an important design challenge.
 
 
 \section{Conclusion}
-We introduced a controlled benchmark for studying semantic preservation in
+We introduced a controlled method for studying semantic preservation in
 natural-language-to-formal translation. Starting from ETP implications, we
 generate matched Story and Literal-NL descriptions and ask models to recover
 the same statement in a minimal rigid grammar. Because the original formal
@@ -543,7 +543,7 @@ measured.
 
 % \section*{References}
 
-
+\clearpage
 \bibliographystyle{plainnat}
 \bibliography{references}
 
