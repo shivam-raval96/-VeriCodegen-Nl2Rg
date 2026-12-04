@@ -39,7 +39,7 @@
 \newtcolorbox{promptbox}{breakable,ignore nobreak=true,enhanced,colback=white,colframe=black,boxrule=0.4pt,arc=0pt,left=4pt,right=4pt,top=4pt,bottom=4pt}
 
 % Note. For the workshop paper template, both \title{} and \workshoptitle{} are required, with the former indicating the paper title shown in the title and the latter indicating the workshop title displayed in the footnote. 
-\title{Deterministically Measuring Autoformalization Faithfulness}
+\title{Synthetic Generation Of Formal-Informal Pairs For Autoformalization Evaluation}
 
 
 % The \author macro works with any number of authors. There are two commands
@@ -67,10 +67,10 @@
   \texttt{oeh2104@columbia.edu} \\
   \And
   Denis F. Lim\footnotemark[1] \\
-  Cambridge AI Safety Hub \\
+  KAIST \\
   \texttt{denislim95@gmail.com} \\
   \And
-  Harsh Soni\footnotemark[1] \\
+  Harsh Soni \\
   UC Berkeley \\
   \texttt{harsh.soni@berkeley.edu} \\
   \AND
@@ -92,71 +92,23 @@
 
 \maketitle
 
-
 \begin{abstract}
-  Autoformalization with LLMs can enable proofs, programs, and AI-generated claims to be verified at a scale no human reviewer could match. Yet verifying the faithfulness of these formalizations without a human judge remains a challenge. We introduce a method for measuring formalization faithfulness. By deterministically rendering magma equations from the Equational Theories Project into natural-language stories that capture the same logical meaning, we obtain formal-informal pairs that are correct by construction and generated at scale. Models are then asked to recover the equation underlying each story. Evaluating nine models with reasoning disabled, we find that they achieve 50\% accuracy on story translations. We further show that decomposing the formalization task into a two-stage pipeline, where a model first abstracts the story into a bare logical statement before formalizing it, increases accuracy by 16\%. Enabling inference-time reasoning increases accuracy to 100\% for stories generated from simple equations with few magma operations, but this accuracy degrades to approximately 75\% as complexity increases.
+Checking whether an autoformalization preserves the meaning of its source usually requires a human, a language-model judge, or a reference formalization plus proof search. We describe an experimental methodology that avoids this for a controlled class of statements. Deterministic renderers turn a formal statement into several matched natural-language versions. Models are asked to recover the formal statement from one of these versions, and their answers are graded against the original. This allows faithfulness to be measured exactly on text that describes everyday objects and actions, which is closer to specifications and policies than mathematical text is. It also lets us measure how interventions such as task decomposition or inference-time reasoning affect faithfulness, without a judge. We instantiate the methodology with implications between magma equations from the Equational Theories Project, rendered as everyday narratives and as literal descriptions. In preliminary experiments with reasoning disabled, nine models reach 50\% accuracy from narratives and 67\% from literal descriptions. Having the model first rewrite the narrative literally raises narrative accuracy to 66\%. With reasoning enabled, accuracy is near ceiling for small statements, but at ten operations per equation it falls to about 75\% on narratives and 81\% on literal descriptions for the five models tested.
 \end{abstract}
-
 
 \section{Introduction}
 
-Autoformalization translates informal natural-language statements into formal specifications that can be processed by theorem provers and other automated
-reasoning systems~\citep{wu2022autoformalization}. Its usefulness depends not only on producing syntactically valid or provable statements, but also on preserving the meaning of the source. A formal statement may admit a proof while expressing a different claim. A proof checker cannot
-detect this mismatch because it verifies the generated statement rather than its correspondence to the intended natural-language meaning ~\citep{kim2026gaming}. We refer to such a mismatch as \textit{semantic drift}.
+Autoformalization translates natural-language statements into formal specifications that theorem provers and other automated reasoning systems can process \citep{wu2022autoformalization}. A formalization is only useful if it preserves the meaning of its source, and a proof checker cannot tell when it doesn't, because it verifies the generated statement rather than its correspondence to the original \citep{kim2026gaming}. We call such a mismatch \emph{semantic drift}. It can arise because the model misreads the source or because it reads the source correctly but fails to express it in the target formalism. In practice these failures are hard to tell apart.
 
-Semantic drift can occur in several ways. A model tasked with autoformalizing may misunderstand the logical content of the source, or it may understand that
- content but fail to express it in the target formalism. In a system such as Lean ~\citep{demoura2021lean4}, formalizing requires knowledge of syntax, types, elaboration, and library conventions. These requirements make it difficult to tell whether an observed failure comes from source interpretation, target
-encoding, or the faithfulness metric itself.
+Most autoformalization research uses mathematical text as the source. Mathematical text is usually already highly abstract and syntactic. Many settings where autoformalization would be most useful look different. A software requirement, a legal text, or a claim made by an AI agent describes ordinary things and actions, and the model has to work out the logical structure before it can write anything down in the target formalism.
 
-Detecting semantic drift is difficult. Human evaluation is expensive, while language-model judges can accept incorrect formalizations or reject correct
-ones~\citep{kimina2025,chen2025reform}. Proof-based equivalence checks require a trusted reference formalization and may still depend on incomplete proof search~\citep{liu2025rethinking,poiroux2025reliable,murphy2024leaneuclid}. As a result, existing evaluations often lack a scalable and deterministic way to determine whether the meaning of a source statement has been preserved.
+Measuring drift is itself difficult. Human evaluation is expensive, language-model judges make errors in both directions \citep{kimina2025, chen2025reform}, and proof-based equivalence checks need a trusted reference and may time out \citep{liu2025rethinking, poiroux2025reliable, murphy2024leaneuclid}.
 
+We propose a method for building autoformalization test items whose correct formalization is known in advance. Instead of formalizing natural language, we start from a formal statement and generate natural-language versions of it with deterministic templates that preserve the statement up to a small set of symmetries, which the grader accepts. Since the original statement is kept, a model's answer can be checked against it exactly. This works for text that describes everyday objects and actions, and it lets us measure how interventions such as task decomposition or inference-time reasoning change faithfulness, with no judge involved. The method requires a domain where equivalence of answers is cheap to decide, so it does not cover arbitrary mathematics or real-world text.
 
+We apply this method to implications between equational laws from the Equational Theories Project (ETP) \citep{bolan2025etp}. We write two versions of each implication. The first is a short story about a workplace custom, such as a painter who pours one pigment into another, and it never mentions operations, variables or equations. The second describes the same structure directly in mathematical language. We call these the \textsc{Story} and \textsc{Literal-NL} versions. Models translate either version into a minimal formal grammar. We also test a two-stage pipeline in which the model first rewrites the story in literal form, and we vary complexity using synthetic laws beyond ETP's four-operation limit.
 
-We construct a benchmark using implications from the Equational Theories Project (ETP)~\citep{bolan2025etp}, each of which states that one equation over a binary operation implies another. Each statement is rendered
-deterministically in two matched forms: \textit{Story}, which reimagines the equation as a natural-language narrative involving real-world objects and actions, and \textit{Literal-NL}, which
-describes the same operation structure directly in natural language without the narrative framing. We ask models to translate each description into a
-minimal, mechanically parseable grammar.
-
-The benchmark allows us to study different parts of the translation process. Translating from Story tests the model's ability to
-recover the same logical structure from a narrative. Translating from Literal-NL provides a control for the
-remaining target-encoding difficulty. We  also evaluate a two-stage pipeline in which the model is tasked to first remove the narrative flourish and then
-formalize the resulting abstraction. Together, these conditions let us ask
-how source presentation, explicit decomposition, reasoning, and structural
-complexity affect semantic preservation.
-
-Across nine models evaluated without reasoning on the same 105 ETP pairs,
-translating from Story achieves 50\% accuracy, compared with 67\% for
-Literal-NL. The two-stage pipeline reaches 66\%, recovering most of the gap
-between the two source forms. On a smaller matched sample of 24 pairs and eight models, with reasoning enabled, performance rises to
-97\% for Story, 99\% for Literal-NL, and 96\% for the two-stage protocol.
-These results indicate that narrative abstraction creates a measurable
-translation cost, but that explicit decomposition or additional
-inference-time reasoning can substantially reduce it.
-
-Our main contributions are:
-
-\begin{itemize}
-    \item We introduce a method in which semantic preservation
-    can be graded deterministically against a retained formal source, without
-    relying on a human or language-model judge.
-
-    \item We use paired Story and Literal-NL renderings with a shared minimal
-    target grammar to distinguish the additional difficulty of narrative
-    abstraction from target encoding.
-
-    \item We evaluate how explicit two-stage abstraction, reasoning, and
-    structural complexity affect faithful recovery of the underlying formal
-    statement.
-\end{itemize}
-
-Our benchmark does not provide a general metric for arbitrary
-natural-language mathematics. Instead, it provides a controlled setting in
-which semantic mismatch is directly observable and factors that contribute to
-it can be studied separately. This offers a foundation for investigating how
-the same distinctions extend to richer natural language and practical formal
-systems.
-
+With reasoning disabled, nine models reach 50\% accuracy from \textsc{Story} and 67\% from \textsc{Literal-NL} on the same 105 statements. The two-stage pipeline reaches 66\%, recovering nearly all of the gap between the two source forms. With reasoning enabled (24 statements, eight models), all three conditions reach 96--99\%. The five models with a native reasoning mode use 1.1--1.5$\times$ as many reasoning tokens on stories as on literal descriptions at the median. At ten operations per equation, these five models reach about 75\% from \textsc{Story} and 81\% from \textsc{Literal-NL}.
 
 %\subsubsection{Background}
 %Formalization is the process of capturing the logical meaning of a natural-language statement in a formal language: one with a rigid grammar and a fixed semantics. For mathematics and logic, the value of formalization lies in what it makes possible afterward. Once a problem has been stated formally, a proposed solution can be checked mechanically by the kernel of a proof assistant such as Lean [cite], a small trusted program that only accepts correct proofs. This is what allows large collaborative results to be trusted without any single participant checking the whole [cite], and it is what makes formal languages the natural target for automated reasoning systems, since a machine-checked proof needs no further review.
@@ -167,7 +119,7 @@ systems.
 
 
 
-\section{Related works}
+\section{Related work}
 
 %ֿֿֿֿ
 %\shivam{the related works needs rewrite, I'll have to think about what bifurcation makes sense but it needs to be one level of abstraction higher. So something like 1. Autoformalization for scalable oversight: {all papers that are not directly related to our work but broadly supporting our motivation} 2.Faithfulness problem in autoformalization 3. something around semantic parsing}
@@ -185,7 +137,7 @@ Synthetic and semi-synthetic reasoning benchmarks construct
 natural-language problems from controlled underlying
 structures~\citep{weston2015babi,sinha2019clutrr,clark2020ruletaker,tafjord2021proofwriter}.
 ZebraLogic uses clue templates~\citep{zebralogic2025},
-whereas SATBench uses LLMs (not deterministic) and tests solving, not translation~\citep{satbench2025}. FOLIO combines expert-written
+whereas SATBench uses LLM-based generation rather than deterministic rendering and evaluates solving rather than translation~\citep{satbench2025}. FOLIO combines expert-written
 and template-assisted stories and also evaluates
 natural-language-to-first-order-logic translation~\citep{han2022folio}.
  
@@ -193,10 +145,10 @@ natural-language-to-first-order-logic translation~\citep{han2022folio}.
 Passing through an intermediate representation on the way to a formal target is an old idea in semantic parsing, whether a canonical utterance~\citep{shin2021constrained} or an intermediate query language~\citep{guo2019irnet,gan2021natsql}. Prompting methods that first abstract a problem~\citep{zheng2023stepback} or draft an informal sketch~\citep{jiang2023dsp} follow the same pattern, and formalize-then-solve pipelines identify translation as a major source of error~\citep{olausson2023linc,pan2023logiclm,ye2023satlm,lyu2023faithfulcot}, motivating decomposition of the translation step~\citep{ryu2024divide}. The remedies proposed for autoformalization add a verifier or a feedback loop: reflective refinement~\citep{chen2025reform} or reranking candidates by symbolic equivalence~\citep{li2024symbolic}. Our two-stage route uses neither. It changes only how the model is asked, and it composes with any of them.
 
 
-\section{Constructing the Benchmark} 
-Each benchmark item begins with an ordered pair $(E,F)$ of equational laws
+\section{Experimental Methodology} 
+Each evaluation item begins with an ordered pair $(E,F)$ of equational laws
 from ETP, representing the claim that every binary operation satisfying $E$
-also satisfies $F$. The benchmark asks a model to recover this formal claim
+also satisfies $F$. The model is tasked with recovering this formal claim
 from one of its natural-language renderings. Figure~\ref{fig:pipeline} summarizes the following four
 steps:
 
@@ -204,7 +156,7 @@ steps:
     \item \textbf{Sample and construct the reference.}
     We sample an ordered pair $(E,F)$ of ETP laws and retain its formal syntax
     trees as the ground-truth statement. The pair is serialized into the
-    benchmark-specific Rigid Grammar, and the permitted symmetry
+    task-specific Rigid Grammar, and the permitted symmetry
     transformations are enumerated to construct the set of acceptable answers.
 
     \item \textbf{Render the statement.}
@@ -227,7 +179,7 @@ steps:
 \begin{figure}[t]
   \centering
   \includegraphics[width=\linewidth]{main-figure.jpg}
-    \caption{\textbf{Benchmark pipeline.} Starting from an ETP implication, deterministic renderers produce matched Story and Literal-NL inputs. A model translates one input into Rigid Grammar, and a deterministic grader compares the parsed response with the retained formal source.}
+    \caption{\textbf{Evaluation pipeline.} Starting from an ETP implication, deterministic renderers produce matched Story and Literal-NL inputs. A model translates one input into Rigid Grammar, and a deterministic grader compares the parsed response with the retained formal source.}
   \label{fig:pipeline}
 \end{figure}
 
@@ -235,20 +187,19 @@ steps:
 A \textit{magma} is a set equipped with a single binary operation
 $\diamond$. A \textit{law} is a universally quantified
 identity between terms of that operation, such as
-$x \diamond y = (y \diamond y) \diamond x$;  The Equational Theories Project
+$x \diamond y = (y \diamond y) \diamond x$.  The Equational Theories Project
 catalogued the 4{,}694 laws with at most four applications of the operation
 and resolved all 22{,}028{,}942 ordered implications between them, with the
-complete graph verified in Lean~\citep{bolan2025etp}. However, our benchmark is not concerned with the truth value of the implications. 
+complete graph verified in Lean~\citep{bolan2025etp}. However, our evaluation focuses on faithfully recovering the formal statements rather than determining whether the implications hold. 
 Three properties make this an unusually clean substrate for measuring
-translation. First, equality of meaning is decidable: whether two answers
-in this fragment state the same law is a small computation
-(Section~\ref{sec:grading}), whereas for mathematics at large that question
-can be as hard as the math itself. This is what lets the benchmark
-dispense with judges. Second, difficulty is controllable and scales with the number of operation applications and the maximum
+translation. First, checking whether a response matches the reference under the
+accepted symmetries is computationally inexpensive
+(Section~\ref{sec:grading}), whereas establishing semantic equivalence
+in general mathematics can be considerably more difficult. This enables deterministic grading without relying on judges. Second, difficulty is controllable and scales with the number of operation applications and the maximum
 nesting depth. Third, the laws are uniform and obscure: beyond a handful
 with established names (commutativity, associativity), they are nameless and
 essentially absent from natural-language text, so a model cannot retrieve a
-memorized formalization, it must read the story in front of it.
+memorized formalization and must instead interpret the story.
 The two zero-operation laws ($x = x$ and
 $x = y$) are excluded everywhere.\footnote{A law with no operation offers
 nothing to translate, and models misread exactly these: they embellish the
@@ -356,7 +307,7 @@ A correct answer, in the notation defined by the prompt:
 \texttt{ASSUME: op(crimson, ochre) = op(op(ochre, ochre), crimson)}\\
 \texttt{ASK: op(crimson, ochre) = op(ochre, crimson)}
 \end{minipage}}
-\caption{One benchmark item. The renderer maps the implication
+\caption{Example evaluation item. The renderer maps the implication
 $x \diamond y = (y \diamond y) \diamond x \;\Rightarrow\;
 x \diamond y = y \diamond x$ (ETP equations 387 and 43) to this story under
 the \textit{paint} theme.}
@@ -374,7 +325,7 @@ the text does fix which input is first, so a dualized answer is not a
 faithful reading of \textit{this} text; the grader accepts and records it
 anyway so that both arms are scored identically. Dualized answers are rare
 in practice.}
-The literal arm is the benchmark's built-in control. Sampling never
+The literal arm serves as a control in our experimental setup. Sampling never
 consults the rendering, so a story run and a literal run with the same seed
 evaluate the identical pairs, and the gap between them isolates the cost of
 the narrative indirection. The literal description is also, by
@@ -387,24 +338,25 @@ Two structural dials set item difficulty: the total number of operation
 applications in the pair (two to eight, once the zero-operation laws are
 excluded) and the maximum nesting depth of any term (one to four). Because
 law counts grow rapidly with size, uniform sampling is dominated by
-maximal four-plus-four-application pairs; benchmark samples are therefore
-stratified, drawing a fixed number of pairs per total-operation bin with a
+maximal four-plus-four-application pairs; we therefore use stratified
+sampling, drawing a fixed number of pairs per total-operation bin with a
 seeded deterministic sampler, so any run's instance set is reproducible
 from its seed and equal seeds give identical pair sets across arms.
 The substrate is effectively inexhaustible: the 4{,}694 laws yield roughly
 22 million ordered pairs, each renderable under four themes, and a seeded
 synthetic generator can produce laws beyond the four-application cap in the
 same format when a longer difficulty axis is needed. This bears directly on
-contamination. The stories are novel text that exists nowhere outside the
-benchmark; the mapping from story to statement appears in no training
-corpus. The marginal cost of an item is one model call, rendering and grading are free.
+contamination. The stories are synthetically generated for our experiments,
+reducing the likelihood that the mappings from stories to formal
+statements have appeared in model training data. Rendering and grading require no additional model calls. The number of
+model calls per item depends on the evaluation protocol.
 
 \section{Results}
 \label{sec:results}
 \subsection{Abstraction helps improve translation accuracy}
-Rendering ETP mathematical statements as  stories rather than literal descriptions introduces a significant loss in auto-formalization faithfulness. We sampled 160 stratified pairs and dropped the 55 that contain a zero-operation law, leaving 105. On these 105 pairs, nine models correctly recovered statements from stories only $50\%$ of the time, compared to $67\%$ for literal descriptions (Figure~\ref{fig:surface-form}). Both start from identical pairs and undergo identical grading, attributing this disparity to the statement surface form. Notably, we see a bigger gap in the mid-sized open models, between $20$--$30$ points, as opposed to more capable models, where they are more resilient across formats.
+Rendering ETP mathematical statements as stories rather than literal descriptions introduces a significant loss in auto-formalization faithfulness. We sampled 160 stratified pairs and dropped the 55 that contain a zero-operation law, leaving 105. On these 105 pairs, nine models correctly recovered statements from stories only $50\%$ of the time, compared to $67\%$ for literal descriptions (Figure~\ref{fig:surface-form}). Both start from identical pairs and undergo identical grading, attributing this disparity to the statement surface form. Notably, we observe a larger gap of $20$--$30$ percentage points in mid-sized open models, whereas more capable models are more resilient across surface forms.
 
-Under the two-stage protocol, we prompt the model to abstract the problem before formalizing, where it first strips away the narrative to produce a notation-free logical summary, and then translate into the target syntax. This intermediate step recovers a per-model median of $99\%$ of the story-to-literal performance drop, boosting the pooled story accuracy to $66\%$, effectively matching the literal baseline. This suggests the failure mode that models struggle to identify the core logical claim in a decorated narrative, but are able to translate more faithfully once the claim is isolated.
+Under the two-stage protocol, we prompt the model to abstract the problem before formalizing, where it first strips away the narrative to produce a notation-free logical summary, and then translate into the target syntax. This intermediate step recovers a per-model median of $99\%$ of the story-to-literal performance drop, boosting the pooled story accuracy to $66\%$, effectively matching the literal baseline. This suggests that models struggle to identify the core logical claim in a decorated narrative, but are able to translate more faithfully once the claim is isolated.
 
 
 \begin{figure}[H]
@@ -421,7 +373,7 @@ are Wilson 95\% intervals.}
 \label{fig:surface-form}
 \end{figure}
 
-\subsection{Reasoning significantly improves translation accuracy}
+\subsection{Reasoning improves translation accuracy}
 \label{sec:reasoning}
 For this comparison we drew a separate, smaller sample of 24 pairs (40 sampled, minus those with a zero-operation law) and ran eight models on it twice, once with reasoning off and once with reasoning on. When reasoning capabilities are enabled, translation accuracy improves substantially across all three surface forms to near-ceiling levels. Notably, the narrative penalty plays a much smaller role when there is more compute, as we see that most of the models still reach near perfect translation accuracy from story surface form. Pooled over the eight models, story accuracy surges from $40\%$ to $97\%$, literal accuracy from $62\%$ to $99\%$, and two-stage accuracy from $59\%$ to $96\%$ (Figure~\ref{fig:reasoning}). The explicit benefits of the two-stage pipeline are subsumed when a model is allowed to perform that abstraction internally via extended deliberation.
 
@@ -466,18 +418,18 @@ gpt-5-mini & 1248 & 832 & 1.50 \\
 
 
 
-\subsection{Reasoning significantly improves translation accuracy across complexity}
+\subsection{Reasoning improves translation accuracy across complexity levels}
 \label{sec:complexity}
 
-To test how faithfulness holds up on harder statements, we extended our difficulty axis beyond the Equational Theories Project (ETP) limit of four operations, generating synthetic laws with up to ten operations per equation. This section uses the five models with a native reasoning mode, so accuracy and token spend come from the same runs. Without reasoning, accuracy collapses as complexity grows, dropping from $82\%$ at one operation per equation to $0\%$ at ten on the story form. With reasoning enabled, the same five models translate stories from one-operation equations with $100\%$ accuracy and degrade gracefully from there, still recovering $75\%$ of story statements and $81\%$ of literal statements at ten operations per equation (Figure~\ref{fig:cliff}). Their reasoning effort scales with the task: median thinking tokens rise monotonically with operation count, and stories cost more than literal descriptions at every level, with the gap widening as statements get harder (Figure~\ref{fig:tokens-complexity}). 
+To test how faithfulness holds up on harder statements, we extended our difficulty axis beyond the Equational Theories Project (ETP) limit of four operations, generating synthetic laws with up to ten operations per equation. This section uses the five models with a native reasoning mode, so accuracy and token spend come from the same runs. Without reasoning, accuracy collapses as complexity grows, dropping from $82\%$ at one operation per equation to $0\%$ at ten on the story form. With reasoning enabled, the same five models translate stories from one-operation equations with $100\%$ accuracy and degrade gracefully from there, still recovering $75\%$ of story statements and $81\%$ of literal statements at ten operations per equation (Figure~\ref{fig:cliff}). Their reasoning effort scales with the task: median reasoning tokens exhibit a clear upward trend with operation count, and stories cost more than literal descriptions at every level, with the gap widening as statements get harder (Figure~\ref{fig:tokens-complexity}). 
 
 \begin{figure}[H]
 \centering
 \includegraphics[width=\columnwidth]{accuracy_on_vs_off-new.jpg}
 \caption{Faithfulness against complexity with reasoning disabled versus
-enabled. Without reasoning, accuracy cliffs toward zero as complexity grows;
-with reasoning, both surface forms degrade gracefully, indicating that the cliff is
-chiefly a matter of deliberation budget rather than a representational limit.}
+enabled. Without reasoning, accuracy drops sharply toward zero as complexity grows;
+with reasoning, both surface forms degrade gracefully, suggesting that
+additional deliberation helps mitigate the effects of increasing complexity.}
 \label{fig:cliff}
 \end{figure}
 
@@ -486,14 +438,14 @@ chiefly a matter of deliberation budget rather than a representational limit.}
 \includegraphics[width=0.65\columnwidth]{tokens_vs_complexity-new.jpg}
 \caption{Median reasoning tokens per item against statement complexity (five
 reasoning-capable models, synthetic laws of one to ten operations per
-equation, reasoning enabled). Bold lines are pooled medians, faint lines are
-individual models. Effort rises monotonically with complexity, and stories
+equation, reasoning enabled). Lines represent pooled medians across models.
+Reasoning effort generally increases with complexity, and stories
 cost more than the matched literal descriptions throughout.}
 \label{fig:tokens-complexity}
 \end{figure}
 
 \section{Limitations}
-Our benchmark deliberately studies a restricted form of autoformalization.
+Our experiments deliberately focus on a restricted form of autoformalization.
 The natural-language inputs are generated from formal statements using fixed,
 information-preserving templates. This construction provides exact ground
 truth, but it reverses the direction in which real autoformalization datasets
@@ -508,11 +460,11 @@ the types, notation, library dependencies, or elaboration behavior of practical
 formal systems such as Lean. Our results therefore measure whether models
 recover a controlled logical structure, not whether they can formalize
 general mathematical statements or construct proofs. Deterministic grading is
-exact only relative to the benchmark's representation and accepted
+exact only relative to the target representation and accepted
 symmetries.
 
 Finally, the strongest models approach ceiling performance under reasoning,
-which limits the benchmark's ability to distinguish among frontier systems at
+which limits our ability to distinguish among frontier systems at
 the current difficulty levels. Extending the structural complexity and
 linguistic variation may reduce this saturation, but doing so while preserving
 deterministic and unambiguous grading remains an important design challenge.
@@ -534,7 +486,7 @@ ceiling performance, suggesting that additional inference-time computation
 can allow capable models to perform the abstraction internally.
 
 These results show that source interpretation and target encoding should be
-treated as distinct components of autoformalization. The present benchmark
+treated as distinct components of autoformalization. Our methodology
 provides a controlled environment for studying their interaction rather than
 a general solution to semantic faithfulness. A natural next step is to extend
 this framework toward less templated language and richer target formalisms,
@@ -542,6 +494,10 @@ while retaining a reliable reference against which semantic drift can be
 measured.
 
 % \section*{References}
+
+\begin{ack}
+This work was supported by the Mentorship for Alignment Researchers (MARS) program. We thank Aditya Thomas for research management support and feedback on earlier drafts of the manuscript.
+\end{ack}
 
 \clearpage
 \bibliographystyle{plainnat}
@@ -557,7 +513,7 @@ measured.
 \section{Prompts}
 \subsection{Story Prompt}
 \begin{promptbox}
-\footnotesize
+\fontsize{8}{10}\selectfont
 \raggedright
 
 You will read a short story and translate what it describes into a small
@@ -658,7 +614,7 @@ Now translate this story. End your response with the two lines,
 \clearpage
 \subsection{Literal-NL Prompt}
 \begin{promptbox}
-\footnotesize
+\fontsize{8}{10}\selectfont
 \raggedright
 
 You will read a short description and translate what it says into a small
@@ -771,9 +727,10 @@ Now translate this description. End your response with the two lines,
 
 \end{promptbox}
 
+\clearpage
 \subsection{Two-Stage Pipeline Prompt: Stage 1}
 \begin{promptbox}
-\footnotesize
+\fontsize{8}{9}\selectfont
 \raggedright
 
 You will read a short story and rewrite what it describes as a plain,
@@ -900,7 +857,7 @@ description, and nothing after them.
 \end{promptbox}
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
-\input{checklist.tex}
+% \input{checklist.tex}
 
 
 \end{document}
